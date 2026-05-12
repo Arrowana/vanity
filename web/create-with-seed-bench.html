@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>create_with_seed browser benchmark</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f7f7f4;
+      color: #171717;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+    }
+    main {
+      width: min(980px, calc(100vw - 32px));
+      display: grid;
+      gap: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+    .panel {
+      border: 1px solid #d7d7ce;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr 1fr max-content auto;
+      gap: 12px;
+      align-items: end;
+    }
+    .key-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+      color: #4d4d46;
+    }
+    input,
+    select {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid #c8c8bf;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font: inherit;
+      background: #fff;
+      color: #171717;
+    }
+    button {
+      min-height: 40px;
+      border: 1px solid #111;
+      border-radius: 6px;
+      padding: 0 16px;
+      background: #171717;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .check {
+      min-height: 40px;
+      align-content: center;
+    }
+    .check input {
+      width: auto;
+      min-height: auto;
+      margin: 0 8px 0 0;
+      vertical-align: middle;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 8px 14px;
+      margin: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    dt {
+      color: #5f5f57;
+    }
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .error {
+      color: #9f1d1d;
+      min-height: 20px;
+      overflow-wrap: anywhere;
+    }
+    .matches {
+      display: grid;
+      gap: 6px;
+      max-height: 320px;
+      overflow: auto;
+      font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .match {
+      display: grid;
+      grid-template-columns: 5ch 16ch 1fr;
+      gap: 10px;
+      padding: 8px;
+      border: 1px solid #e2e2da;
+      border-radius: 6px;
+      overflow-wrap: anywhere;
+    }
+    .match .ok {
+      color: #126d33;
+      font-weight: 650;
+    }
+    .match .bad {
+      color: #9f1d1d;
+      font-weight: 650;
+    }
+    @media (max-width: 680px) {
+      body {
+        place-items: start center;
+        padding: 20px 0;
+      }
+      .row {
+        grid-template-columns: 1fr;
+      }
+      .key-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>create_with_seed browser benchmark</h1>
+    <section class="panel">
+      <div class="key-row">
+        <label>
+          Base
+          <input id="base" type="text" spellcheck="false">
+        </label>
+        <label>
+          Owner
+          <input id="owner" type="text" spellcheck="false">
+        </label>
+      </div>
+      <div class="row">
+        <label>
+          Mode
+          <select id="mode">
+            <option value="wgpu">WebGPU</option>
+            <option value="wasm">WASM workers</option>
+          </select>
+        </label>
+        <label>
+          Prefix
+          <input id="prefix" type="text" maxlength="8">
+        </label>
+        <label>
+          Workgroups
+          <input id="workgroups" type="number" min="1" max="65535" step="1" value="256">
+        </label>
+        <label>
+          Iterations per thread
+          <input id="iterations" type="number" min="1" max="4096" step="1" value="512">
+        </label>
+        <label>
+          Duration
+          <input id="duration" type="number" min="1" max="120" step="1" value="10">
+        </label>
+        <label class="check">
+          <span><input id="forever" type="checkbox">Forever</span>
+        </label>
+        <button id="run">Run</button>
+      </div>
+      <dl>
+        <dt>Adapter</dt><dd id="adapter">-</dd>
+        <dt>Prefix</dt><dd id="prefixOut">-</dd>
+        <dt>Start nonce</dt><dd id="startNonce">-</dd>
+        <dt>Workers</dt><dd id="workerCount">-</dd>
+        <dt>Batches</dt><dd id="batches">-</dd>
+        <dt>Matches</dt><dd id="matchCount">-</dd>
+        <dt>Attempts</dt><dd id="attempts">-</dd>
+        <dt>Elapsed</dt><dd id="elapsed">-</dd>
+        <dt>Rate</dt><dd id="rate">-</dd>
+        <dt>Checksum</dt><dd id="checksum">-</dd>
+      </dl>
+      <div id="matches" class="matches"></div>
+      <div id="error" class="error"></div>
+    </section>
+  </main>
+  <script type="module">
+    import init, {
+      bench_create_with_seed_wgpu,
+      parse_pubkey_bytes,
+    } from "../pkg/vanity.js";
+
+    const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    const defaultBase = "11111111111111111111111111111112";
+    const defaultOwner = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+    const run = document.getElementById("run");
+    const base = document.getElementById("base");
+    const owner = document.getElementById("owner");
+    const mode = document.getElementById("mode");
+    const prefix = document.getElementById("prefix");
+    const workgroups = document.getElementById("workgroups");
+    const iterations = document.getElementById("iterations");
+    const duration = document.getElementById("duration");
+    const forever = document.getElementById("forever");
+    const error = document.getElementById("error");
+    const matches = document.getElementById("matches");
+    let currentRun = null;
+    let nextRunId = 1;
+    const setText = (id, value) => {
+      document.getElementById(id).textContent = value;
+    };
+    const randomPrefix = () => Array.from({ length: 4 }, () => (
+      alphabet[Math.floor(Math.random() * alphabet.length)]
+    )).join("");
+    const randomU32 = () => {
+      const values = new Uint32Array(1);
+      crypto.getRandomValues(values);
+      return values[0];
+    };
+    const checksumWords = (checksumHex) => (
+      checksumHex.match(/.{8}/g).map(word => Number.parseInt(word, 16) >>> 0)
+    );
+    const checksumHex = (words) => Array.from(words, word => (
+      word.toString(16).padStart(8, "0")
+    )).join("");
+    const yieldToUi = () => new Promise(resolve => setTimeout(resolve, 0));
+    const createStats = (adapterName, effectivePrefix, startNonce, workerCount) => ({
+      adapterName,
+      prefix: effectivePrefix,
+      initialStartNonce: startNonce,
+      workerCount,
+      attempts: 0,
+      batches: 0,
+      totalMatches: 0,
+      capturedMatches: 0,
+      checksum: new Uint32Array(8),
+      startMs: performance.now(),
+    });
+    const renderStats = (stats) => {
+      const elapsedMs = performance.now() - stats.startMs;
+      setText("adapter", stats.adapterName);
+      setText("prefixOut", stats.prefix);
+      setText("startNonce", stats.initialStartNonce.toLocaleString());
+      setText("workerCount", stats.workerCount ? stats.workerCount.toLocaleString() : "-");
+      setText("batches", stats.batches.toLocaleString());
+      setText("matchCount", `${stats.capturedMatches.toLocaleString()} verified, ${stats.capturedMatches.toLocaleString()} captured / ${stats.totalMatches.toLocaleString()} total`);
+      setText("attempts", stats.attempts.toLocaleString());
+      setText("elapsed", `${elapsedMs.toFixed(2)} ms`);
+      setText("rate", `${Math.round(stats.attempts * 1000 / Math.max(elapsedMs, 0.001)).toLocaleString()} attempts/sec`);
+      setText("checksum", checksumHex(stats.checksum));
+    };
+    const appendMatch = (item) => {
+      const row = document.createElement("div");
+      row.className = "match";
+      const status = document.createElement("div");
+      status.className = item.verified ? "ok" : "bad";
+      status.textContent = item.verified ? "ok" : "bad";
+      const seed = document.createElement("div");
+      seed.textContent = `seed=${item.seed}`;
+      const pubkey = document.createElement("div");
+      pubkey.textContent = `pubkey=${item.pubkey}`;
+      row.append(status, seed, pubkey);
+      matches.prepend(row);
+    };
+    const mergeResult = (stats, result) => {
+      stats.attempts += result.attempts;
+      stats.batches += result.batches;
+      stats.totalMatches += result.totalMatches;
+      stats.capturedMatches += result.matches.length;
+      checksumWords(result.checksumHex).forEach((word, idx) => {
+        stats.checksum[idx] = (stats.checksum[idx] + word) >>> 0;
+      });
+      for (const item of result.matches) {
+        appendMatch(item);
+      }
+      renderStats(stats);
+    };
+    const setRunning = (runState) => {
+      currentRun = runState;
+      run.textContent = runState ? "Stop" : "Run";
+      base.disabled = Boolean(runState);
+      owner.disabled = Boolean(runState);
+      mode.disabled = Boolean(runState);
+      prefix.disabled = Boolean(runState);
+    };
+    const runCpuWorkers = async (runState, baseBytes, ownerBytes, effectivePrefix, durationMs, runForever, stats) => {
+      const workerCount = Math.max(1, navigator.hardwareConcurrency || 1);
+      const workerUrl = new URL("./create-with-seed-worker.js", import.meta.url);
+      const workers = [];
+      stats.workerCount = workerCount;
+      renderStats(stats);
+      runState.stop = () => {
+        runState.active = false;
+        for (const worker of workers) {
+          worker.postMessage({ type: "stop", runId: runState.id });
+        }
+      };
+      try {
+        const jobs = Array.from({ length: workerCount }, (_, workerIndex) => (
+          new Promise((resolve, reject) => {
+            const worker = new Worker(workerUrl, { type: "module" });
+            workers.push(worker);
+            worker.onmessage = (event) => {
+              const message = event.data;
+              if (!message.ok) {
+                worker.terminate();
+                reject(new Error(message.error));
+                return;
+              }
+              if (message.done) {
+                worker.terminate();
+                resolve();
+                return;
+              }
+              mergeResult(stats, message.result);
+            };
+            worker.onerror = (event) => {
+              worker.terminate();
+              reject(new Error(event.message || "worker failed"));
+            };
+            worker.postMessage({
+              type: "run",
+              runId: runState.id,
+              base: baseBytes,
+              owner: ownerBytes,
+              prefix: effectivePrefix,
+              startNonce: stats.initialStartNonce,
+              workerIndex,
+              workerCount,
+              durationMs,
+              forever: runForever,
+            });
+          })
+        ));
+        await Promise.all(jobs);
+      } finally {
+        workers.forEach(worker => worker.terminate());
+      }
+    };
+    const runWebGpu = async (runState, baseBytes, ownerBytes, effectivePrefix, durationMs, runForever, stats) => {
+      let nextStartNonce = stats.initialStartNonce;
+      do {
+        const result = await bench_create_with_seed_wgpu(
+          baseBytes,
+          ownerBytes,
+          effectivePrefix,
+          Number(workgroups.value),
+          Number(iterations.value),
+          durationMs,
+          nextStartNonce,
+        );
+        mergeResult(stats, result);
+        nextStartNonce = (result.initialStartNonce + result.attempts) >>> 0;
+        await yieldToUi();
+      } while (runForever && runState.active);
+    };
+    const clearStats = () => {
+      for (const id of ["adapter", "prefixOut", "startNonce", "workerCount", "batches", "matchCount", "attempts", "elapsed", "rate", "checksum"]) {
+        setText(id, "-");
+      }
+    };
+
+    await init();
+    base.value = defaultBase;
+    owner.value = defaultOwner;
+    prefix.value = randomPrefix();
+
+    run.addEventListener("click", async () => {
+      if (currentRun) {
+        currentRun.stop();
+        setRunning(null);
+        return;
+      }
+
+      error.textContent = "";
+      matches.replaceChildren();
+      clearStats();
+      const runState = {
+        id: nextRunId++,
+        active: true,
+        stop: () => {
+          runState.active = false;
+        },
+      };
+      setRunning(runState);
+      try {
+        const effectivePrefix = prefix.value || randomPrefix();
+        const runForever = forever.checked;
+        const requestedDurationMs = Math.max(250, Number(duration.value) * 1000);
+        const durationMs = runForever ? 2500 : requestedDurationMs;
+        const baseBytes = parse_pubkey_bytes(base.value.trim());
+        const ownerBytes = parse_pubkey_bytes(owner.value.trim());
+        const startNonce = randomU32();
+        prefix.value = effectivePrefix;
+        const stats = createStats(
+          mode.value === "wasm" ? "WASM workers" : "WebGPU",
+          effectivePrefix,
+          startNonce,
+          mode.value === "wasm" ? Math.max(1, navigator.hardwareConcurrency || 1) : 0,
+        );
+        renderStats(stats);
+        if (mode.value === "wasm") {
+          await runCpuWorkers(runState, baseBytes, ownerBytes, effectivePrefix, durationMs, runForever, stats);
+        } else {
+          await runWebGpu(runState, baseBytes, ownerBytes, effectivePrefix, durationMs, runForever, stats);
+        }
+      } catch (err) {
+        error.textContent = err?.message || String(err);
+      } finally {
+        if (currentRun === runState) {
+          setRunning(null);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

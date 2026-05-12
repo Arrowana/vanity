@@ -12,7 +12,40 @@ description = "A *bLaZinGlY fAsT* tool for grinding vanity addresses on Solana"
 [features]
 gpu = ["cc"]
 deploy = ["solana-rpc-client", "solana-sdk"]
+webgpu = [
+    "bytemuck",
+    "console_error_panic_hook",
+    "js-sys",
+    "wasm-bindgen",
+    "wasm-bindgen-futures",
+    "web-sys",
+    "wgpu",
+    "wgpu/webgpu",
+]
+wgpu-metal = [
+    "bytemuck",
+    "pollster",
+    "wgpu",
+    "wgpu/metal",
+]
+native-metal = [
+    "bytemuck",
+    "dep:metal",
+]
 default = []
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "metal_create_with_seed_bench"
+path = "src/bin/metal_create_with_seed_bench.rs"
+required-features = ["wgpu-metal"]
+
+[[bin]]
+name = "msl_create_with_seed_bench"
+path = "src/bin/msl_create_with_seed_bench.rs"
+required-features = ["native-metal"]
 
 [profile.release]
 lto = "fat"
@@ -32,6 +65,15 @@ sha2 = "0.10.8"
 solana-pubkey = { version = "2.1.0", features = ["sha2"] }
 solana-rpc-client = { version = "2.1.0", optional = true }
 solana-sdk = { version = "2.1.0", optional = true }
+bytemuck = { version = "1.24", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+web-sys = { version = "0.3", features = ["Performance", "Window"], optional = true }
+wgpu = { version = "29.0.3", default-features = false, features = ["std", "wgsl"], optional = true }
+pollster = { version = "0.4", optional = true }
+metal = { version = "0.33", optional = true }
 
 [build-dependencies]
 cc = { version = "1.0.98", optional = true }

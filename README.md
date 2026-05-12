@@ -61,6 +61,17 @@ yes
 
 **Update@06/27/25:** Ran a 14x RTX 4090 setup and it did 1.2-1.3 billion searches per second per GPU
 
+### `create_with_seed` benchmark comparison
+
+These numbers are not yet a formal benchmark suite. Use them as current comparison points until the repeated 10s median runner is wired into CI or a script.
+
+| Backend | Hardware / runtime | Rate | Sample | Notes |
+| --- | --- | ---: | --- | --- |
+| Cavey vanity CUDA | RTX 4090 | 8.6B/s | Reported from `main` | Reference point from Cavey: "main now does 8.6B/s on 4090" |
+| Native Metal shader | Apple M2 Max | ~1.15B/s | mean of repeated 10s samples, `1024x1024`, prefix `9ewFA` | High variance observed; `bad_batches: 0` |
+| Browser WebGPU batch | Browser WebGPU on Apple M2 Max | ~33M/s | 10s browser run | Runs in-browser, avoids native Metal APIs, much higher overhead |
+| WASM workers | Browser WASM on Apple M2 Max, 12 workers | ~12M/s | 10s browser run | CPU-only browser fallback |
+
 ## Acknowledgements, External Libraries
 
 - The sha2 implementation used in this library is taken from [here](https://github.com/mochimodev/cuda-hashing-algos), which is in the public domain.
